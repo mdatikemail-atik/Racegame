@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Highway Dash</title>
+<meta name="claude:search" content="A top-down endless racing game. Steer a red car across four lanes, dodge buses, CNG autos and cars, and survive as the speed climbs. Keyboard arrows or touch left and right sides of the road. Remembers your best score.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&display=swap">
+<style>
+:root{--bg:#eceae0;--ink:#1d2a22;--accent:#d6403a;--panel:#dcd8c8;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--ink:#ece8d8;--accent:#ff6a62;--panel:#1d2822;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121815;--ink:#ece8d8;--accent:#ff6a62;--panel:#1d2822;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 12px;touch-action:none;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-size:28px}
+canvas{width:min(100%,360px);aspect-ratio:360/560;border-radius:14px;background:#2b2f33;display:block;touch-action:none}
+button{font:inherit;font-weight:700;font-size:18px;color:var(--bg);background:var(--accent);border:0;border-radius:12px;padding:12px 28px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+small{opacity:.8;text-align:center;max-width:340px}
+</style>
+</head>
+<body>
+<h1>Highway Dash</h1>
+<canvas id="c" width="360" height="560" aria-label="Racing game road"></canvas>
+<button id="go">Start race</button>
+<small>Hold the left or right side of the road to steer. Keyboard: arrow keys or A and D.</small>
+<script>
+const cv=document.getElementById("c"),g=cv.getContext("2d"),btn=document.getElementById("go");
+const W=360,H=560,RL=30,RR=330,LANES=4,LW=(RR-RL)/LANES;
+let run=false,car,obs,speed,dist,off,spawnY,dir=0,keys={},last=0,best=0,over=false;
+try{best=+localStorage.getItem("hd-best")||0}catch(e){}
+const TYPES=[
+ {w:36,h:62,c:["#2b6fd6","#e0a82e","#7a3fb0"],k:"car"},
+ {w:34,h:50,c:["#1f8a4c"],k:"cng"},
+ {w:46,h:104,c:["#c9372c","#e08a1f"],k:"bus"}];
+function reset(){
+  car={x:W/2,y:H-110,w:34,h:60};obs=[];speed=240;dist=0;off=0;spawnY=0;over=false;
+}
+function spawn(){
+  const n=(dist>3000&&Math.random()<.25)?2:1;
+  const lanes=[0,1,2,3].sort(()=>Math.random()-.5).slice(0,n);
+  let tallest=0;
+  lanes.forEach(l=>{const t=TYPES[Math.random()<.2?2:Math.random()<.5?1:0];
+    obs.push({x:RL+LW*l+LW/2,y:-t.h,w:t.w,h:t.h,col:t.c[Math.floor(Math.random()*t.c.length)],k:t.k});
+    tallest=Math.max(tallest,t.h);});
+  spawnY=tallest+150+speed*.38;
+}
+function rr(x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r);g.fill();}
+function drawCar(o,col,player){
+  const x=o.x-o.w/2,y=o.y;
+  g.fillStyle="#111";rr(x-3,y+o.h*.12,5,o.h*.22,2);rr(x+o.w-2,y+o.h*.12,5,o.h*.22,2);
+  rr(x-3,y+o.h*.66,5,o.h*.22,2);rr(x+o.w-2,y+o.h*.66,5,o.h*.22,2);
+  g.fillStyle=col;rr(x,y,o.w,o.h,8);
+  g.fillStyle="rgba(255,255,255,.75)";
+  if(o.k==="bus"){for(let i=0;i<4;i++)rr(x+5,y+8+i*22,o.w-10,14,3);}
+  else{rr(x+5,y+o.h*.2,o.w-10,o.h*.22,4);
+    if(!player){g.fillStyle="rgba(0,0,0,.25)";rr(x+5,y+o.h*.62,o.w-10,o.h*.18,4);}}
+  if(player){g.fillStyle="rgba(0,0,0,.28)";rr(x+5,y+o.h*.62,o.w-10,o.h*.18,4);
+    g.fillStyle="#fff";rr(x+o.w/2-2,y+2,4,o.h-4,2);}
+}
+function draw(){
+  g.fillStyle="#2f7d4f";g.fillRect(0,0,W,H);
+  g.fillStyle="#34393e";g.fillRect(RL,0,RR-RL,H);
+  g.fillStyle="#f2efe4";g.fillRect(RL,0,4,H);g.fillRect(RR-4,0,4,H);
+  for(let l=1;l<LANES;l++)for(let y=-60+(off%60);y<H;y+=60)g.fillRect(RL+LW*l-2,y,4,30);
+  obs.forEach(o=>drawCar(o,o.col,false));
+  drawCar(car,over?"#888":"#e0382c",true);
+  g.fillStyle="rgba(0,0,0,.45)";g.fillRect(0,0,W,34);
+  g.fillStyle="#fff";g.font="700 16px Bricolage Grotesque,system-ui,sans-serif";
+  g.textAlign="left";g.fillText("Score "+Math.floor(dist/10),12,23);
+  g.textAlign="center";g.fillText(Math.round(speed*.32)+" km/h",W/2,23);
+  g.textAlign="right";g.fillText("Best "+best,W-12,23);
+  if(over){g.fillStyle="rgba(0,0,0,.6)";g.fillRect(40,200,W-80,130);
+    g.fillStyle="#fff";g.textAlign="center";g.font="700 28px Bricolage Grotesque,system-ui,sans-serif";
+    g.fillText("Crash!",W/2,245);g.font="500 18px Bricolage Grotesque,system-ui,sans-serif";
+    g.fillText("Score "+Math.floor(dist/10),W/2,278);
+    g.fillText(Math.floor(dist/10)>=best&&best>0?"New best!":"Tap Race again",W/2,308);}
+}
+function hit(a,b){return Math.abs(a.x-b.x)<(a.w+b.w)/2-5&&a.y<b.y+b.h-6&&a.y+a.h>b.y+6;}
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  if(run){
+    const d=(keys.l?-1:0)+(keys.r?1:0)||dir;
+    car.x=Math.max(RL+car.w/2+6,Math.min(RR-car.w/2-6,car.x+d*300*dt));
+    speed=Math.min(560,speed+7*dt);dist+=speed*dt;off+=speed*dt;
+    spawnY-=speed*dt;if(spawnY<=0)spawn();
+    obs.forEach(o=>o.y+=speed*dt);obs=obs.filter(o=>o.y<H+10);
+    if(obs.some(o=>hit(car,o))){run=false;over=true;
+      const s=Math.floor(dist/10);if(s>best){best=s;try{localStorage.setItem("hd-best",s)}catch(e){}}
+      btn.textContent="Race again";btn.style.display="";}
+  }
+  draw();requestAnimationFrame(loop);
+}
+function start(){reset();run=true;btn.style.display="none";}
+btn.onclick=start;
+addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft"||e.key==="a")keys.l=true;
+  if(e.key==="ArrowRight"||e.key==="d")keys.r=true;
+  if(e.key===" "&&!run){e.preventDefault();start();}
+  if(e.key.startsWith("Arrow"))e.preventDefault();});
+addEventListener("keyup",e=>{
+  if(e.key==="ArrowLeft"||e.key==="a")keys.l=false;
+  if(e.key==="ArrowRight"||e.key==="d")keys.r=false;});
+function side(e){const r=cv.getBoundingClientRect();dir=(e.clientX-r.left)<r.width/2?-1:1;}
+cv.addEventListener("pointerdown",e=>{side(e);cv.setPointerCapture(e.pointerId);});
+cv.addEventListener("pointermove",e=>{if(e.buttons||e.pointerType==="touch")side(e);});
+["pointerup","pointercancel"].forEach(ev=>cv.addEventListener(ev,()=>dir=0));
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
